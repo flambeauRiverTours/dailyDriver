@@ -1328,9 +1328,10 @@ Security/compliance (10–15%) + instrumentation (5–10%). Also fills a genuine
 - [ ] **T128** — Enable secret scanning + push protection  
   `P0` `S` · after: T108
   - Catches the mistake before it reaches history, where it's expensive.
-- [ ] **T129** — Dependabot / dependency scanning  
+- [x] **T129** — Dependabot / dependency scanning  
   `P1` `S` · after: T108
   - NuGet + Gradle updates and vulnerability alerts.
+  - **Done 2026-12-06.** `.github/dependabot.yml` runs weekly version updates for GitHub Actions, Gradle (`android/`), NuGet (root, central package management) and pip (`docs-requirements.txt`), at most five open pull requests each. Vulnerability alerts were already enabled on the repository. The Actions entry is what keeps the workflows' commit-SHA pins current.
 - [ ] **T130** — CodeQL SAST on PR  
   `P1` `M` · after: T123
   - Static analysis for C# and Kotlin.
