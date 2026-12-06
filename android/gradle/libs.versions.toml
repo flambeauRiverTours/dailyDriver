@@ -14,7 +14,7 @@ composeBom = "2024.09.00"
 appcompat = "1.7.0"
 room = "2.8.4"
 ksp = "2.0.21-1.0.28"
-orgJson = "20250107"
+orgJson = "20260814"
 # Must match what room-migration 2.8.4 compiled its schema-bundle serializers against — see the
 # kotlinx-serialization-core note in app/build.gradle.kts (T023).
 kotlinxSerialization = "1.8.1"
