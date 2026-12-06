@@ -16,6 +16,14 @@ name: Android Release
 #   git tag android-v0.1.0 && git push origin android-v0.1.0
 #
 # `desktop-v*` and `backend-v*` are the obvious siblings when those exist.
+#
+# **Two jobs, so the signing key and the write token are never in the same place.** `build` holds
+# the keystore secrets and gets a read-only token; `publish` gets `contents: write` and no secrets,
+# and only ever sees the finished APK. The secrets live in the `release` environment rather than
+# the repository, so `build` waits for a reviewer's approval and the environment's deployment
+# policy only admits `android-v*` tags. A manual run therefore has to be started *on the tag*
+# ("Use workflow from" → the tag, or `gh workflow run android-release.yml --ref <tag> -f tag=<tag>`);
+# started from `main` it is refused at the environment. See docs/releasing.md.
 on:
   push:
     tags: ['android-v*']
@@ -26,11 +34,19 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+    # The tag arrives as an input on a manual run, so it is user-supplied text. Passed to scripts
+    # through the environment and quoted there, never expanded into the script itself, where a
+    # crafted value would run as shell.
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,7 +83,6 @@ jobs:
       # build.gradle.kts from having to know how this repo names its tags.
       - name: Derive the version from the tag
         run: |
-          TAG="${{ github.event.inputs.tag || github.ref_name }}"
           VERSION="${TAG#android-v}"
           if [ "$VERSION" = "$TAG" ]; then
             echo "::error::$TAG does not start with 'android-v', so no version can be derived."
@@ -104,19 +119,39 @@ jobs:
           echo "Verifying with $APKSIGNER"
           "$APKSIGNER" verify --print-certs "$APK"
 
-      - name: Publish release
-        uses: softprops/action-gh-release@v2
+      # Hands the verified APK to `publish`. Only the APK: nothing else from this job's workspace
+      # crosses over, and the keystore was written outside it.
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          files: android/app/build/outputs/apk/release/app-release.apk
-          generate_release_notes: true
-          body: |
-            Install by downloading the APK below on the device.
-
-            The repository is private, so the download needs a signed-in GitHub session on the
-            phone. Every release is signed with the same key, so this installs over a previous
-            build without uninstalling first, and the launcher keeps its database.
+          name: app-release
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
 
       # always(), so a failed build does not leave the keystore on the runner.
       - if: always()
         run: rm -f "$RUNNER_TEMP/release.jks"
+
+  # Holds the write token and nothing else: no secrets, no checkout, no build. It only attaches what
+  # `build` already verified.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-release
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          files: app-release.apk
+          generate_release_notes: true
+          body: |
+            Install with `adb install -r app-release.apk` rather than by tapping the APK on the
+            phone; docs/releasing.md explains why. Every release is signed with the same key, so
+            this installs over a previous build without uninstalling first, and the launcher keeps
+            its database.
