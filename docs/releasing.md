@@ -182,9 +182,15 @@ on any commit, including one that never went through a pull request.
 The release runs as two jobs. `build` holds the signing secrets, has a read-only token, and
 needs the approval; `publish` has the write token that creates the Release, holds no secrets, and
 only receives the finished APK. To re-run a release by hand, start the workflow **on the tag**:
-`gh workflow run android-release.yml --ref android-v0.1.0 -f tag=android-v0.1.0`. Started from
-`main`, the `release` environment refuses it, because its deployment policy admits only
-`android-v*` tags.
+`gh workflow run android-release.yml --ref android-v0.1.0` (there is no tag input; the ref you
+start it on is the commit that is built and released). Started from `main`, the `release`
+environment refuses it, because its deployment policy admits only `android-v*` tags, and the
+first step of `build` refuses any other ref too.
+
+Only tags created after this change can be re-run. Older tags carry the old single-job workflow,
+which reads repository-level secrets. So the `ANDROID_*` secrets must only ever be set on the
+`release` environment, never at repository level: the old workflow at an old tag would otherwise
+use them without the approval gate.
 
 The build job **fails loudly if the keystore secret is missing**, and separately verifies the
 built APK is actually signed before publishing. Without that second check a misconfigured secret

@@ -22,16 +22,14 @@ name: Android Release
 # and only ever sees the finished APK. The secrets live in the `release` environment rather than
 # the repository, so `build` waits for a reviewer's approval and the environment's deployment
 # policy only admits `android-v*` tags. A manual run therefore has to be started *on the tag*
-# ("Use workflow from" → the tag, or `gh workflow run android-release.yml --ref <tag> -f tag=<tag>`);
-# started from `main` it is refused at the environment. See docs/releasing.md.
+# ("Use workflow from" → the tag, or `gh workflow run android-release.yml --ref <tag>`). There is
+# deliberately no tag input: the commit that is built, versioned and released is always the ref the
+# environment approved. Started from `main` it is refused at the environment, and the first step of
+# `build` refuses any ref that is not an `android-v*` tag. See docs/releasing.md.
 on:
   push:
     tags: ['android-v*']
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Tag to release, e.g. android-v0.1.0 (must already exist)'
-        required: true
 
 permissions:
   contents: read
@@ -42,15 +40,25 @@ jobs:
     environment: release
     permissions:
       contents: read
-    # The tag arrives as an input on a manual run, so it is user-supplied text. Passed to scripts
-    # through the environment and quoted there, never expanded into the script itself, where a
-    # crafted value would run as shell.
+    # Passed to scripts through the environment and quoted there, never expanded into the script
+    # itself, so a crafted tag name cannot run as shell.
     env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      TAG: ${{ github.ref_name }}
     steps:
+      # Defence in depth: the `release` environment's deployment policy already admits only
+      # android-v* tags, but nothing secret-bearing should depend on that alone.
+      - name: Require an android-v* tag ref
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          case "$REF" in
+            refs/tags/android-v*) ;;
+            *) echo "::error::$REF is not an android-v* tag; releases are built from tags only."; exit 1 ;;
+          esac
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.inputs.tag || github.ref }}
+          ref: ${{ github.ref }}
 
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
@@ -147,7 +155,7 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          tag_name: ${{ github.ref_name }}
           files: app-release.apk
           generate_release_notes: true
           body: |
