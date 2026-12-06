@@ -7,6 +7,10 @@ the phone.
 git tag android-v0.1.0 && git push origin android-v0.1.0
 ```
 
+**Then approve it.** The build job runs in the `release` environment, which has a required reviewer,
+so the run waits at **Review deployments** on its Actions page (or `gh run view <run-id>`) until
+you approve it there. Nothing is built or signed before that.
+
 **The `android-` prefix matters.** This is a monorepo with three shippable things in it, and a bare
 `v0.1.0` would mean the desktop client could never be versioned independently: tagging a desktop
 release would build and publish an Android APK. `desktop-v*` and `backend-v*` are the siblings when
@@ -24,7 +28,8 @@ each carry a different signature. Updating the launcher would mean uninstalling 
 takes its database, and every note that has not synced, with it. Sync does not exist yet (§7), so
 that is real data loss on the device you daily-drive.
 
-One stable key, held in repository secrets, makes every release install over the last one.
+One stable key, held in the `release` environment's secrets, makes every release install over the
+last one.
 
 ---
 
@@ -63,9 +68,21 @@ On Windows PowerShell:
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("release.jks")) | Set-Content release.jks.base64
 ```
 
-### 3. Add four repository secrets
+### 3. Add four secrets to the `release` environment
 
-**Settings → Secrets and variables → Actions → New repository secret**
+**Environment secrets, not repository secrets.** A repository secret is readable by every workflow
+on every branch. An environment secret is handed only to a job that names the environment, and
+`release` only admits `android-v*` tags and waits for a reviewer's approval first. The environment
+already exists with both rules; only the secrets are missing.
+
+```bash
+gh secret set ANDROID_KEYSTORE_BASE64 --env release < release.jks.base64
+gh secret set ANDROID_KEYSTORE_PASSWORD --env release   # prompts for the value
+gh secret set ANDROID_KEY_ALIAS --env release --body dailydriver
+gh secret set ANDROID_KEY_PASSWORD --env release        # prompts for the value
+```
+
+Or **Settings → Environments → release → Environment secrets → Add environment secret**.
 
 | Secret | Value |
 |---|---|
@@ -157,12 +174,25 @@ identified itself identically and the tag was the only way to tell them apart.
 | Trigger | What happens |
 |---|---|
 | Pull request, push to `main` touching `android/` or `fixtures/` | Unit tests, lint, instrumented tests on an API 33 emulator, and an unsigned release assemble |
-| Push an `android-v*` tag | Tests again, then a signed APK attached to a GitHub Release |
+| Push an `android-v*` tag | After approval: tests again, then a signed APK attached to a GitHub Release |
 
 Tests run again at tag time rather than trusting the branch was green, because a tag can be placed
 on any commit, including one that never went through a pull request.
 
-The release job **fails loudly if the keystore secret is missing**, and separately verifies the
+The release runs as two jobs. `build` holds the signing secrets, has a read-only token, and
+needs the approval; `publish` has the write token that creates the Release, holds no secrets, and
+only receives the finished APK. To re-run a release by hand, start the workflow **on the tag**:
+`gh workflow run android-release.yml --ref android-v0.1.0` (there is no tag input; the ref you
+start it on is the commit that is built and released). Started from `main`, the `release`
+environment refuses it, because its deployment policy admits only `android-v*` tags, and the
+first step of `build` refuses any other ref too.
+
+Only tags created after this change can be re-run. Older tags carry the old single-job workflow,
+which reads repository-level secrets. So the `ANDROID_*` secrets must only ever be set on the
+`release` environment, never at repository level: the old workflow at an old tag would otherwise
+use them without the approval gate.
+
+The build job **fails loudly if the keystore secret is missing**, and separately verifies the
 built APK is actually signed before publishing. Without that second check a misconfigured secret
 produces an unsigned APK, the upload matches the wrong file or nothing, and the first symptom is
 "app not installed" on the phone.
