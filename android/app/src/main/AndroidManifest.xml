@@ -45,8 +45,11 @@
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
+    <!-- No backup and no device-to-device transfer: notes and the T014 command log stay on this
+         device. allowBackup="false" alone does not stop device transfer on Android 12+, so the
+         rules files referenced below exclude every domain as well. -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
