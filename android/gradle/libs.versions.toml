@@ -12,7 +12,7 @@ lifecycleRuntimeKtx = "2.10.0"
 activityCompose = "1.12.1"
 composeBom = "2024.09.00"
 appcompat = "1.7.0"
-room = "2.8.4"
+room = "2.8.5"
 ksp = "2.0.21-1.0.28"
 orgJson = "20250107"
 # Must match what room-migration 2.8.4 compiled its schema-bundle serializers against — see the
