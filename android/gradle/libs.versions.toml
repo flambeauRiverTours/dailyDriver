@@ -17,7 +17,7 @@ ksp = "2.0.21-1.0.28"
 orgJson = "20250107"
 # Must match what room-migration 2.8.4 compiled its schema-bundle serializers against — see the
 # kotlinx-serialization-core note in app/build.gradle.kts (T023).
-kotlinxSerialization = "1.8.1"
+kotlinxSerialization = "1.13.0"
 # MediaPipe LLM Inference, the T2 tier's runtime (T029, ADR-0003). 0.10.35 is the latest published
 # release and it landed 2026-04-27; the Android guide still shows 0.10.27. That gap is what §4.4's
 # "maintenance-only mode" looks like from the outside, and it is the reason every call sits behind
